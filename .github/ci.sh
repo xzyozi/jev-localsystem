@@ -32,6 +32,9 @@ uv sync --frozen --extra dev
 echo "=== ruff ==="
 uv run ruff check src/
 
+echo "=== ruff format ==="
+uv run ruff format --check src/
+
 echo "=== mypy ==="
 uv run mypy src
 

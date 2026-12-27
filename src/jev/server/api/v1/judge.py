@@ -59,6 +59,7 @@ def execute_noul(
         context_text=request.context_text,
         rule_definition=request.rule_definition,
         model=request.model,
+        prompt_template=request.prompt_template,
     )
 
 
@@ -74,20 +75,24 @@ def execute_choice(
         rule_definition=request.rule_definition,
         swap_verify=request.swap_verify,
         model=request.model,
+        prompt_template=request.prompt_template,
+        choice_symbols=request.choice_symbols,
     )
 
 
-@router.post("/score", response_model=JudgeResponseDTO, summary="段階評価 (1〜5連続値)")
+@router.post("/score", response_model=JudgeResponseDTO, summary="段階評価 (連続値)")
 def execute_score(
     request: ScoreRequest,
     pipeline: JudgePipeline = Depends(get_pipeline),
 ) -> JudgeResponseDTO:
-    """テキストの品質や適合度を1〜5の確率加重平均による高精度な連続値スコア（期待値）として評価します。"""
+    """テキストの品質や適合度を1〜score_levelsの確率加重平均による連続値スコア（期待値）として評価します。"""
     return pipeline.judge_score(
         context_text=request.context_text,
         rule_definition=request.rule_definition,
         temperature=request.temperature,
         model=request.model,
+        score_levels=request.score_levels,
+        prompt_template=request.prompt_template,
     )
 
 
@@ -97,12 +102,12 @@ def execute_multilabel(
     pipeline: JudgePipeline = Depends(get_pipeline),
 ) -> JudgeResponseDTO:
     """提示された複数のラベルそれぞれに対し、独立Sigmoid確率を算出して閾値を超えたものを抽出します。"""
-    req = JudgeRequestDTO(
-        task_type="multilabel",
+    return pipeline.judge_multilabel(
         context_text=request.context_text,
         labels=request.labels,
         rule_definition=request.rule_definition,
         model=request.model,
         threshold=request.threshold,
+        offset=request.offset,
+        prompt_template=request.prompt_template,
     )
-    return pipeline.judge(req)

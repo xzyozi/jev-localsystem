@@ -19,9 +19,7 @@ from jev.prompt_templates import (
 )
 
 
-def _assemble_messages(
-    system_prompt: str, user_prompt: str, prefill: Optional[str]
-) -> List[Dict[str, str]]:
+def _assemble_messages(system_prompt: str, user_prompt: str, prefill: Optional[str]) -> List[Dict[str, str]]:
     """system / user メッセージと任意のアシスタント Prefill を組み立てる"""
     messages = [
         {"role": "system", "content": system_prompt},
@@ -49,9 +47,7 @@ class PromptBuilder:
     _SCORE_RUBRIC_5 = JAPANESE_TEMPLATE.score_system_prompt_5
 
     @classmethod
-    def build_score_system_prompt(
-        cls, levels: int, template: Optional[Union[str, PromptTemplate]] = None
-    ) -> str:
+    def build_score_system_prompt(cls, levels: int, template: Optional[Union[str, PromptTemplate]] = None) -> str:
         """段数に応じた Score 用 system prompt を返す（5段階は検証済みの固定文言）"""
         return resolve_prompt_template(template).build_score_system_prompt(levels)
 
@@ -213,9 +209,7 @@ class PromptBuilder:
         """Multi-Labelタスク向け独立Sigmoidプロンプト (Issue #5 実証仕様: 分離度10.76〜36.6pt)"""
         tpl = template or resolve_prompt_template(None)
         label_to_eval = (
-            target_label
-            if target_label
-            else (request.labels[0] if request.labels else tpl.multilabel_default_label)
+            target_label if target_label else (request.labels[0] if request.labels else tpl.multilabel_default_label)
         )
 
         rule_part = f"\n\n{tpl.multilabel_rule_header}\n{request.rule_definition}" if request.rule_definition else ""

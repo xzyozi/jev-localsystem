@@ -5,6 +5,12 @@ import os
 from pydantic import BaseModel, Field
 
 
+def _parse_csv_list(env_name: str) -> list[str]:
+    """カンマ区切り環境変数をトリムしてリスト化する。"""
+    raw = os.environ.get(env_name, "")
+    return [item.strip() for item in raw.split(",") if item.strip()]
+
+
 def _parse_cors_origins() -> list[str]:
     """JEV_CORS_ORIGINS をパースし、空白・空要素を除去する。"""
     raw = os.environ.get("JEV_CORS_ORIGINS", "*")
@@ -48,6 +54,14 @@ class ServerSettings(BaseModel):
         description="Ollama / OpenAI互換エンドポイントURL",
     )
     log_level: str = Field(default_factory=lambda: os.environ.get("JEV_LOG_LEVEL", "info"), description="ログレベル")
+    allow_custom_base_url: bool = Field(
+        default_factory=lambda: os.environ.get("JEV_ALLOW_CUSTOM_BASE_URL", "true").lower() in ("1", "true", "yes"),
+        description="リクエストボディでの base_url 指定を許可するか",
+    )
+    allowed_base_url_hosts: list[str] = Field(
+        default_factory=lambda: [h.lower() for h in _parse_csv_list("JEV_ALLOWED_BASE_URL_HOSTS")],
+        description="カスタム base_url で許可するホスト一覧（空時はプライベート/メタデータIP・localhostを拒否）",
+    )
 
 
 settings = ServerSettings()

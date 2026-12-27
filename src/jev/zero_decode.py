@@ -29,6 +29,7 @@ def _get_http_session() -> requests.Session:
         _http_thread_local.session = session
     return session
 
+
 logger = logging.getLogger("jev.zero_decode")
 if not logger.handlers:
     handler = logging.StreamHandler(sys.stderr)
@@ -204,9 +205,7 @@ class InferenceBackend(ABC):
         usage には None を返すため、既存サブクラスは変更なしで動作する。
         """
         if target_tokens:
-            logprobs, latency_ms = self.forward_constrained(
-                model, messages, target_tokens, top_logprobs=top_logprobs
-            )
+            logprobs, latency_ms = self.forward_constrained(model, messages, target_tokens, top_logprobs=top_logprobs)
         else:
             logprobs, latency_ms = self.forward(model, messages, top_logprobs=top_logprobs)
         return logprobs, latency_ms, None
@@ -268,9 +267,7 @@ class OllamaBackend(InferenceBackend):
         top_logprobs: int = 10,
     ) -> Tuple[Dict[str, float], float, Optional[UsageDict]]:
         if target_tokens and type(self).forward_constrained is not InferenceBackend.forward_constrained:
-            logprobs, latency_ms = self.forward_constrained(
-                model, messages, target_tokens, top_logprobs=top_logprobs
-            )
+            logprobs, latency_ms = self.forward_constrained(model, messages, target_tokens, top_logprobs=top_logprobs)
             return logprobs, latency_ms, None
         return _post_chat_completion(
             endpoint_url=self.endpoint_url,
@@ -335,9 +332,7 @@ class OpenAIBackend(InferenceBackend):
         top_logprobs: int = 10,
     ) -> Tuple[Dict[str, float], float, Optional[UsageDict]]:
         if target_tokens and type(self).forward_constrained is not InferenceBackend.forward_constrained:
-            logprobs, latency_ms = self.forward_constrained(
-                model, messages, target_tokens, top_logprobs=top_logprobs
-            )
+            logprobs, latency_ms = self.forward_constrained(model, messages, target_tokens, top_logprobs=top_logprobs)
             return logprobs, latency_ms, None
         if not self.api_key:
             raise BackendConnectionError(
@@ -398,9 +393,7 @@ class ZeroDecodeClient:
                 ``InferenceBackend.forward_constrained`` を呼ぶ。
         """
         if target_tokens:
-            return self.backend.forward_constrained(
-                model, messages, target_tokens, top_logprobs=top_logprobs
-            )
+            return self.backend.forward_constrained(model, messages, target_tokens, top_logprobs=top_logprobs)
         return self.backend.forward(model, messages, top_logprobs=top_logprobs)
 
     def forward_with_usage(
@@ -417,4 +410,3 @@ class ZeroDecodeClient:
             target_tokens=target_tokens,
             top_logprobs=top_logprobs,
         )
-
