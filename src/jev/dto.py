@@ -179,8 +179,10 @@ class JudgeResponseDTO(BaseModel):
 # TypeSafe Jev / OpenJev 互換バッチ評価用 DTO (Issue #14)
 # =====================================================================
 
+
 class ChoiceQuestionDTO(BaseModel):
     """Choice 質問定義 DTO"""
+
     type: Literal["choice"]
     instructions: Optional[str] = Field(default=None, description="判定指示文")
     criteria: Union[Dict[str, str], List[str]] = Field(..., description="選択肢マッピングまたはラベルリスト")
@@ -197,6 +199,7 @@ class ChoiceQuestionDTO(BaseModel):
 
 class ScoreQuestionDTO(BaseModel):
     """Score 質問定義 DTO"""
+
     type: Literal["score"]
     instructions: Optional[str] = Field(default=None, description="判定指示文")
     criteria: Optional[Union[Dict[str, str], List[str]]] = Field(
@@ -221,6 +224,7 @@ class ScoreQuestionDTO(BaseModel):
 
 class NoulQuestionDTO(BaseModel):
     """Noul (真偽) 質問定義 DTO"""
+
     type: Literal["noul", "boolean"]
     instructions: Optional[str] = Field(default=None, description="判定指示文")
     criteria: Optional[Dict[str, str]] = Field(default=None, description="Yes/Noの補足説明")
@@ -228,6 +232,7 @@ class NoulQuestionDTO(BaseModel):
 
 class MultiLabelQuestionDTO(BaseModel):
     """Multi-Label 質問定義 DTO (JEV拡張)"""
+
     type: Literal["multilabel"]
     instructions: Optional[str] = Field(default=None, description="判定指示文")
     criteria: Union[Dict[str, str], List[str]] = Field(..., description="分類対象ラベル群")
@@ -241,9 +246,7 @@ class MultiLabelQuestionDTO(BaseModel):
         return v
 
 
-BatchQuestionDTO = Union[
-    ChoiceQuestionDTO, ScoreQuestionDTO, NoulQuestionDTO, MultiLabelQuestionDTO
-]
+BatchQuestionDTO = Union[ChoiceQuestionDTO, ScoreQuestionDTO, NoulQuestionDTO, MultiLabelQuestionDTO]
 
 
 class EvaluateRequestDTO(BaseModel):
@@ -252,24 +255,12 @@ class EvaluateRequestDTO(BaseModel):
     state: Union[str, Dict[str, Any], List[Any]] = Field(
         ..., description="判定対象コンテキスト（文字列またはJSONオブジェクト）"
     )
-    questions: Dict[str, BatchQuestionDTO] = Field(
-        ..., description="質問名をキーとする型付き質問辞書"
-    )
-    model: Optional[str] = Field(
-        default=None, description="モデル識別名（ローカルまたはクラウド）"
-    )
-    base_url: Optional[str] = Field(
-        default=None, description="OpenAI互換BaseURL（クラウド用）"
-    )
-    api_key: Optional[str] = Field(
-        default=None, description="APIキー（クラウド用）"
-    )
-    temperature: float = Field(
-        default=1.0, gt=0.0, description="温度パラメータ（>0.0）"
-    )
-    swap_verify: bool = Field(
-        default=False, description="ChoiceタスクでのA/Bスワップ検証有無"
-    )
+    questions: Dict[str, BatchQuestionDTO] = Field(..., description="質問名をキーとする型付き質問辞書")
+    model: Optional[str] = Field(default=None, description="モデル識別名（ローカルまたはクラウド）")
+    base_url: Optional[str] = Field(default=None, description="OpenAI互換BaseURL（クラウド用）")
+    api_key: Optional[str] = Field(default=None, description="APIキー（クラウド用）")
+    temperature: float = Field(default=1.0, gt=0.0, description="温度パラメータ（>0.0）")
+    swap_verify: bool = Field(default=False, description="ChoiceタスクでのA/Bスワップ検証有無")
     prompt_template: Optional[str] = Field(
         default=None, description="使用するプロンプトテンプレート名（'ja', 'en' 等）。省略時はパイプライン既定"
     )
@@ -300,7 +291,4 @@ class EvaluateResponseDTO(BaseModel):
         default_factory=_empty_usage,
         description="トークン消費量メタ情報",
     )
-    meta: Dict[str, Any] = Field(
-        default_factory=dict, description="実行モード・レイテンシ等の実行メタ情報"
-    )
-
+    meta: Dict[str, Any] = Field(default_factory=dict, description="実行モード・レイテンシ等の実行メタ情報")

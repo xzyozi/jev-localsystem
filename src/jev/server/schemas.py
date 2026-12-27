@@ -16,6 +16,7 @@ from jev.dto import (
 # タスク別リクエストスキーマ
 # ==========================================
 
+
 class NoulRequest(BaseModel):
     """真偽判定 (Yes/No) リクエスト"""
 
@@ -111,6 +112,7 @@ class MultiLabelRequest(BaseModel):
 # ==========================================
 # システム運用・監視系レスポンススキーマ
 # ==========================================
+
 
 class HealthResponse(BaseModel):
     """ヘルスチェックレスポンス"""

@@ -114,9 +114,7 @@ def _execute_choice(
     # 2. A/Bスワップ検証 (Issue #4 仕様)
     if request.swap_verify and len(request.labels) >= 2:
         messages_swap, tokens_swap, symbol_map_swap = PromptBuilder.build_messages(request, model_name, swap=True)
-        logprobs_swap, _, usage_swap = client.forward_with_usage(
-            model_name, messages_swap, target_tokens=tokens_swap
-        )
+        logprobs_swap, _, usage_swap = client.forward_with_usage(model_name, messages_swap, target_tokens=tokens_swap)
         usages.append(usage_swap)
 
     total_latency = (time.perf_counter() - t_start) * 1000.0
@@ -140,9 +138,7 @@ def _execute_score(
     messages, target_tokens, _ = PromptBuilder.build_messages(request, model_name)
     logprobs, _, usage = client.forward_with_usage(model_name, messages, target_tokens=target_tokens)
     total_latency = (time.perf_counter() - t_start) * 1000.0
-    res = ResultMapper.map_score(
-        logprobs, total_latency, temperature=request.temperature, levels=request.score_levels
-    )
+    res = ResultMapper.map_score(logprobs, total_latency, temperature=request.temperature, levels=request.score_levels)
     res.usage = usage
     return res
 
@@ -166,9 +162,7 @@ def _execute_multilabel(
         usages.append(usage)
 
     total_latency = (time.perf_counter() - t_start) * 1000.0
-    res = ResultMapper.map_multilabel(
-        label_results, total_latency, threshold=request.threshold, offset=request.offset
-    )
+    res = ResultMapper.map_multilabel(label_results, total_latency, threshold=request.threshold, offset=request.offset)
     res.usage = merge_usage(usages)
     return res
 

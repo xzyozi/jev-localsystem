@@ -181,7 +181,7 @@ class ResultMapper:
             best_swap_sym = max(swap_probs_raw, key=swap_probs_raw.get)  # type: ignore
             best_swap_label = symbol_map_swap[best_swap_sym]
 
-            is_consistent = (best_label == best_swap_label)
+            is_consistent = best_label == best_swap_label
             if not is_consistent:
                 # 位置バイアスにより判定が割れた場合: 偽判定を下さず引き分け検知 (Issue #4)
                 details = ChoiceDetails(

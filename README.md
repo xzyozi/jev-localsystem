@@ -150,8 +150,10 @@ uv run pytest -m "not ollama"
 # 実機 Ollama が必要なテストも含めて全件実行
 uv run pytest -v
 
-# コード品質チェック
+# コード品質チェック (CI と同じ範囲: src/ を対象。tests/・scripts/ は検証用・実験用スクリプトのため対象外)
 uv run ruff check src/
+uv run ruff format --check src/
+uv run mypy src/
 ```
 
 ---
@@ -161,30 +163,39 @@ uv run ruff check src/
 ```text
 jev-localsystem/
 ├── docs/
-│   ├── design/         # 仕様書・設計書正本 (JEV-BD-001, JEV-DD-001 Rev.1.3)
+│   ├── design/         # 仕様書・設計書正本 (JEV-BD-001, JEV-DD-001 Rev.1.5)
 │   ├── test/           # 検証方法設計書 (JEV-TEST-001)
-│   ├── logs/           # 実機検証レポート & 実測JSONデータ (Issue #1〜#9)
+│   ├── logs/           # 実機検証レポート & 実測JSONデータ
+│   ├── review/         # レビュー記録
 │   └── setup/          # 環境構築・ブランチ運用規約
 ├── src/
 │   └── jev/            # JEV 本番実装パッケージ
 │       ├── dto.py              # Pydantic型安全DTOスキーマ
 │       ├── exceptions.py       # 安全回路例外群
+│       ├── model_profiles.py   # モデル別特性・思考抑制Prefill定義
 │       ├── vram_manager.py     # 直列セマフォ・リミッター契約
+│       ├── prompt_templates.py # プロンプト言語・記号テンプレート
 │       ├── prompt_builder.py   # 思考抑制Prefill・記号化
-│       ├── zero_decode.py      # 1サイクル推論クライアント
+│       ├── zero_decode.py      # 1サイクル推論クライアント (Ollama / OpenAI互換)
 │       ├── result_mapper.py    # 空白対数和・確率計算
+│       ├── task_registry.py    # タスク種別レジストリ (検証・実行・バッチ評価)
 │       ├── pipeline.py         # JudgePipeline 統合ファサード
 │       └── server/             # FastAPI REST API サーバー
 │           ├── app.py          # FastAPI アプリファクトリ・例外ハンドラー
 │           ├── config.py       # サーバー設定
 │           ├── main.py         # サーバー起動CLI (jev-server)
 │           ├── schemas.py      # API用リクエスト/レスポンススキーマ
-│           └── api/v1/         # v1 ルーター (judge, system)
-├── tests/              # Pytest自動テストスイート
+│           └── api/v1/         # v1 ルーター (evaluate, judge, system)
+├── tests/              # Pytest自動テストスイート (Ollama不要テストと @pytest.mark.ollama 実機テスト)
 │   ├── conftest.py             # 動的モデルオプション設定
 │   ├── test_core_pipeline.py   # コアパイプライン単体・統合テスト
 │   ├── test_api_server.py      # REST API サーバー包括テスト
-│   └── test_model_pipeline.py  # モデル包括差異検証テスト
+│   ├── test_api_evaluate*.py   # バッチ評価API・エラーハンドリングテスト
+│   ├── test_task_registry.py   # タスク種別レジストリテスト
+│   ├── test_prompt_templates.py # プロンプトテンプレートテスト
+│   ├── test_usage_tracking.py  # バックエンド usage 取り込みテスト
+│   ├── test_metamorphic.py     # コアロジック不変性メタモルフィックテスト
+│   └── test_model_pipeline.py  # モデル包括差異検証テスト (実機Ollama)
 ├── pyproject.toml      # uv プロジェクト定義
 ├── uv.lock             # 依存関係ロックファイル
 └── README.md

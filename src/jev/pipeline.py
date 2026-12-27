@@ -229,4 +229,3 @@ class JudgePipeline:
             prompt_template=prompt_template,
         )
         return self.judge(req, client=client)
-

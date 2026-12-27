@@ -90,17 +90,14 @@ class VRAMManager:
 
         if char_len > self.soft_char_limit or est_tokens > self.soft_token_limit:
             logger.warning(
-                "Context exceeds soft limit: %d chars (soft limit: %d), approx %d tokens. "
-                "Latency may increase.",
+                "Context exceeds soft limit: %d chars (soft limit: %d), approx %d tokens. Latency may increase.",
                 char_len,
                 self.soft_char_limit,
                 est_tokens,
             )
 
     @contextmanager
-    def acquire(
-        self, timeout: Optional[float] = None, bypass: bool = False
-    ) -> Generator[None, None, None]:
+    def acquire(self, timeout: Optional[float] = None, bypass: bool = False) -> Generator[None, None, None]:
         """直列実行セマフォを獲得するコンテキストマネージャー (Issue #8, #15)
 
         Args:
@@ -142,7 +139,6 @@ class VRAMManager:
             else:
                 with self._lock:
                     self._waiting_count -= 1
-
 
     def get_metrics(self) -> dict:
         """現在のキュー稼働状態メトリクスを取得する"""

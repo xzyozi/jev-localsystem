@@ -34,7 +34,7 @@ def health_check() -> HealthResponse:
         # Ollama のベースURL (/api/tags または /) に疎通確認
         base_url = _extract_ollama_base_url(settings.backend_endpoint)
         resp = requests.get(f"{base_url}/api/tags", timeout=2.0)
-        backend_ok = (resp.status_code == 200)
+        backend_ok = resp.status_code == 200
     except Exception:
         backend_ok = False
 
