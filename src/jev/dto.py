@@ -96,6 +96,17 @@ class JudgeRequestDTO(BaseModel):
         registry.validate_request(self)
         return self
 
+    @field_validator("prompt_template")
+    @classmethod
+    def validate_prompt_template(cls, v: Optional[str]) -> Optional[str]:
+        """指定されたプロンプトテンプレート名が登録済みであることを検証する"""
+        if v is None:
+            return None
+        from jev.prompt_templates import resolve_prompt_template
+
+        resolve_prompt_template(v)
+        return v
+
     @field_validator("choice_symbols")
     @classmethod
     def validate_choice_symbols(cls, v: Optional[List[str]]) -> Optional[List[str]]:

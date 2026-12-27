@@ -6,6 +6,7 @@
 """
 
 from dataclasses import dataclass
+import threading
 from typing import List, Optional, Tuple
 
 # 思考モデルに空の思考ブロックを事前注入する Prefill 文字列 (Issue #2, #9 実証成果)
@@ -39,20 +40,25 @@ _BUILTIN_PROFILES: Tuple[ModelProfile, ...] = (
 
 # 利用者が register_model_profile() で追加したプロファイル（組み込みより優先して評価する）
 _custom_profiles: List[ModelProfile] = []
+_custom_profiles_lock = threading.Lock()
 
 
 def register_model_profile(profile: ModelProfile) -> None:
     """プロファイルを追加する。組み込みより優先され、後から追加したものが先に評価される。"""
-    _custom_profiles.insert(0, profile)
+    with _custom_profiles_lock:
+        _custom_profiles[:] = [p for p in _custom_profiles if p.name != profile.name]
+        _custom_profiles.insert(0, profile)
 
 
 def clear_custom_model_profiles() -> None:
     """register_model_profile() で追加したプロファイルをすべて削除する（主にテスト用）。"""
-    _custom_profiles.clear()
+    with _custom_profiles_lock:
+        _custom_profiles.clear()
 
 
 def _profiles() -> Tuple[ModelProfile, ...]:
-    return (*_custom_profiles, *_BUILTIN_PROFILES)
+    with _custom_profiles_lock:
+        return (*_custom_profiles, *_BUILTIN_PROFILES)
 
 
 def resolve_prefill(model_name: str) -> Optional[str]:

@@ -450,3 +450,16 @@ def test_register_empty_name_and_unknown_template_errors() -> None:
 
     with pytest.raises(ValueError):
         resolve_prompt_template("nonexistent-template")
+
+    with pytest.raises(ValidationError, match="Unknown prompt template"):
+        JudgeRequestDTO(task_type="noul", context_text="x", prompt_template="nonexistent-template")
+
+
+def test_register_same_name_replaces_existing_entry() -> None:
+    """同名テンプレート再登録時に古いエントリが残らず重複しないこと (Issue #93)"""
+    from jev import prompt_templates as pt_module
+
+    register_prompt_template(replace(ENGLISH_TEMPLATE, name="dup", context_header="[V1]"))
+    register_prompt_template(replace(ENGLISH_TEMPLATE, name="dup", context_header="[V2]"))
+    assert len([t for t in pt_module._custom_templates if t.name == "dup"]) == 1
+    assert resolve_prompt_template("dup").context_header == "[V2]"

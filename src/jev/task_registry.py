@@ -391,6 +391,9 @@ class TaskRegistry:
         resolved_batch_handler = batch_handler or getattr(task, "batch_handler", None)
         if resolved_batch_handler is not None:
             self._batch_handlers[task.name] = resolved_batch_handler
+        elif overwrite:
+            # batch_handler を持たない定義で上書きした場合、古いハンドラの残存を防ぐ
+            self._batch_handlers.pop(task.name, None)
 
     def unregister(self, name: str) -> None:
         """指定名のタスク定義とバッチ評価ハンドラを削除する（主にテスト用）"""
