@@ -83,7 +83,7 @@ def test_merge_usage_handles_none_and_partial_values() -> None:
     ) == {"input_tokens": 25, "output_tokens": 2}
 
 
-@patch("requests.post")
+@patch("requests.Session.post")
 def test_ollama_backend_extracts_usage_and_preserves_forward_tuple(mock_post: MagicMock) -> None:
     mock_resp = MagicMock()
     mock_resp.status_code = 200
@@ -109,7 +109,7 @@ def test_ollama_backend_extracts_usage_and_preserves_forward_tuple(mock_post: Ma
     assert latency2 >= 0.0
 
 
-@patch("requests.post")
+@patch("requests.Session.post")
 def test_openai_backend_usage_and_missing_usage_handling(mock_post: MagicMock) -> None:
     mock_resp = MagicMock()
     mock_resp.status_code = 200
