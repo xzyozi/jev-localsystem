@@ -142,8 +142,10 @@ class ChoiceDetails(BaseModel):
 class ScoreDetails(BaseModel):
     """Score (段階評価) 詳細計算データ (JEV-DD-001 3.3.C)"""
 
-    distribution: Dict[str, float] = Field(..., description="各評価スケール ('1'〜'5') の正規化確率分布")
-    most_likely: str = Field(..., description="最も確率が高かった評価スケール ('1'〜'5')")
+    distribution: Dict[str, float] = Field(
+        ..., description="各評価スケール ('1'〜N、score_levels に応じて 2〜9 段) の正規化確率分布"
+    )
+    most_likely: str = Field(..., description="最も確率が高かった評価スケール ('1'〜N)")
 
 
 class MultiLabelDetails(BaseModel):
@@ -268,6 +270,20 @@ class EvaluateRequestDTO(BaseModel):
     swap_verify: bool = Field(
         default=False, description="ChoiceタスクでのA/Bスワップ検証有無"
     )
+    prompt_template: Optional[str] = Field(
+        default=None, description="使用するプロンプトテンプレート名（'ja', 'en' 等）。省略時はパイプライン既定"
+    )
+
+    @field_validator("prompt_template")
+    @classmethod
+    def validate_prompt_template(cls, v: Optional[str]) -> Optional[str]:
+        """指定されたプロンプトテンプレート名が登録済みであることを検証する"""
+        if v is None:
+            return None
+        from jev.prompt_templates import resolve_prompt_template
+
+        resolve_prompt_template(v)
+        return v
 
 
 def _empty_usage() -> Dict[str, Optional[int]]:

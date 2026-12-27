@@ -148,6 +148,7 @@ class JudgePipeline:
         rule_definition: str = "",
         model: Optional[str] = None,
         client: Optional[ZeroDecodeClient] = None,
+        prompt_template: Optional[str] = None,
     ) -> JudgeResponseDTO:
         """Noul (真偽判定) のショートカットメソッド"""
         req = self._build_request(
@@ -155,6 +156,7 @@ class JudgePipeline:
             context_text=context_text,
             rule_definition=rule_definition,
             model=model,
+            prompt_template=prompt_template,
         )
         return self.judge(req, client=client)
 
@@ -166,6 +168,8 @@ class JudgePipeline:
         swap_verify: bool = False,
         model: Optional[str] = None,
         client: Optional[ZeroDecodeClient] = None,
+        prompt_template: Optional[str] = None,
+        choice_symbols: Optional[List[str]] = None,
     ) -> JudgeResponseDTO:
         """Choice (単一選択) のショートカットメソッド"""
         req = self._build_request(
@@ -175,6 +179,8 @@ class JudgePipeline:
             rule_definition=rule_definition,
             swap_verify=swap_verify,
             model=model,
+            prompt_template=prompt_template,
+            choice_symbols=choice_symbols,
         )
         return self.judge(req, client=client)
 
@@ -186,6 +192,7 @@ class JudgePipeline:
         model: Optional[str] = None,
         client: Optional[ZeroDecodeClient] = None,
         score_levels: int = 5,
+        prompt_template: Optional[str] = None,
     ) -> JudgeResponseDTO:
         """Score (段階評価) のショートカットメソッド（score_levels: 段数 2〜9、既定 5）"""
         req = self._build_request(
@@ -195,6 +202,7 @@ class JudgePipeline:
             temperature=temperature,
             model=model,
             score_levels=score_levels,
+            prompt_template=prompt_template,
         )
         return self.judge(req, client=client)
 
@@ -207,6 +215,7 @@ class JudgePipeline:
         client: Optional[ZeroDecodeClient] = None,
         threshold: float = 0.5,
         offset: float = 0.0,
+        prompt_template: Optional[str] = None,
     ) -> JudgeResponseDTO:
         """Multi-Label (複数選択) のショートカットメソッド（threshold: 採用閾値、offset: Logit差分オフセット）"""
         req = self._build_request(
@@ -217,6 +226,7 @@ class JudgePipeline:
             model=model,
             threshold=threshold,
             offset=offset,
+            prompt_template=prompt_template,
         )
         return self.judge(req, client=client)
 

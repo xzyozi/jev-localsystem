@@ -204,6 +204,7 @@ def _evaluate_choice_question(
         swap_verify=request.swap_verify,
         model=target_model,
         client=custom_client,
+        prompt_template=request.prompt_template,
     )
 
     probabilities = res.details.get("probabilities", {})
@@ -243,6 +244,7 @@ def _evaluate_score_question(
         model=target_model,
         client=custom_client,
         score_levels=q.levels,
+        prompt_template=request.prompt_template,
     )
 
     distribution = res.details.get("distribution", {})
@@ -278,6 +280,7 @@ def _evaluate_noul_question(
         rule_definition=rule_desc,
         model=target_model,
         client=custom_client,
+        prompt_template=request.prompt_template,
     )
 
     # ERROR / INCONCLUSIVE のときは中立値(0.5)を作らず、null で返す (Issue #21)
@@ -319,6 +322,7 @@ def _evaluate_multilabel_question(
         model=target_model,
         client=custom_client,
         threshold=q.threshold,
+        prompt_template=request.prompt_template,
     )
 
     answer = {

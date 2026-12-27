@@ -4,7 +4,13 @@ from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
-from jev.dto import MAX_CHOICE_LABELS, MIN_CHOICE_LABELS
+from jev.dto import (
+    DEFAULT_SCORE_LEVELS,
+    MAX_CHOICE_LABELS,
+    MAX_SCORE_LEVELS,
+    MIN_CHOICE_LABELS,
+    MIN_SCORE_LEVELS,
+)
 
 # ==========================================
 # タスク別リクエストスキーマ
@@ -16,6 +22,7 @@ class NoulRequest(BaseModel):
     context_text: str = Field(..., description="判定対象テキスト（最大12,000文字 / 4,000トークン以内）")
     rule_definition: str = Field(default="", description="動的注入する判定基準・ルール（任意）")
     model: Optional[str] = Field(default=None, description="推論モデル名（省略時はTier 1主軸モデル）")
+    prompt_template: Optional[str] = Field(default=None, description="プロンプトテンプレート名（'ja', 'en' 等）")
 
     model_config = {
         "json_schema_extra": {
@@ -37,6 +44,10 @@ class ChoiceRequest(BaseModel):
     rule_definition: str = Field(default="", description="分類ルール（任意）")
     swap_verify: bool = Field(default=True, description="位置バイアス相殺のためのA/Bスワップ推論を行うか")
     model: Optional[str] = Field(default=None, description="推論モデル名")
+    prompt_template: Optional[str] = Field(default=None, description="プロンプトテンプレート名（'ja', 'en' 等）")
+    choice_symbols: Optional[List[str]] = Field(
+        default=None, description="カスタム選択肢記号リスト（省略時はテンプレート既定 A〜H）"
+    )
 
     model_config = {
         "json_schema_extra": {
@@ -50,12 +61,19 @@ class ChoiceRequest(BaseModel):
 
 
 class ScoreRequest(BaseModel):
-    """段階評価 (1〜5連続値スコア) リクエスト"""
+    """段階評価 (連続値スコア) リクエスト"""
 
     context_text: str = Field(..., description="評価対象テキスト")
     rule_definition: str = Field(default="", description="評価基準・採点基準（任意）")
     temperature: float = Field(default=1.0, gt=0.0, description="確率分布の平滑化温度パラメータ")
+    score_levels: int = Field(
+        default=DEFAULT_SCORE_LEVELS,
+        ge=MIN_SCORE_LEVELS,
+        le=MAX_SCORE_LEVELS,
+        description="評価段数（2〜9、既定5）",
+    )
     model: Optional[str] = Field(default=None, description="推論モデル名")
+    prompt_template: Optional[str] = Field(default=None, description="プロンプトテンプレート名（'ja', 'en' 等）")
 
     model_config = {
         "json_schema_extra": {
@@ -75,7 +93,9 @@ class MultiLabelRequest(BaseModel):
     labels: List[str] = Field(..., min_length=1, description="判定対象ラベルのリスト（1個以上）")
     rule_definition: str = Field(default="", description="判定ルール（任意）")
     threshold: float = Field(default=0.5, ge=0.0, le=1.0, description="ラベル採用判定のSigmoid確率閾値")
+    offset: float = Field(default=0.0, description="Yes-NoのLogit差分に加えるオフセット")
     model: Optional[str] = Field(default=None, description="推論モデル名")
+    prompt_template: Optional[str] = Field(default=None, description="プロンプトテンプレート名（'ja', 'en' 等）")
 
     model_config = {
         "json_schema_extra": {

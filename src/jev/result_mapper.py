@@ -133,7 +133,10 @@ class ResultMapper:
     ) -> JudgeResponseDTO:
         """Choice (単一選択) 結果のマッピングおよびスワップ照合 (Issue #4)
 
-        選択肢記号の確率質量が下限未満（forward / swap いずれか）の場合は INCONCLUSIVE を返す。
+        選択肢記号の確率質量が下限未満（forward / swap いずれか）の場合は INCONCLUSIVE（confidence=None）を返す。
+        スワップ検証は forward 側と swap 側の最上位ラベル一致確認のみを行い、details.probabilities は
+        forward 側の正規化確率をそのまま返す（平均化しない）。
+        スワップ不一致による INCONCLUSIVE では、v1 互換維持（Issue #73 方針）のため confidence=0.5 を返す。
         """
         # 1. Forward 側の確率計算
         probs_raw = {sym: cls.get_token_prob(logprobs_forward, sym) for sym in symbol_map_forward}

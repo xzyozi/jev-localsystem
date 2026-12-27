@@ -105,3 +105,78 @@ def test_judge_endpoint_choice_over_limit_is_422():
         json={"task_type": "choice", "context_text": "x", "labels": [f"L{i}" for i in range(9)]},
     )
     assert resp.status_code == 422
+
+
+def test_extended_params_forwarded_on_individual_and_evaluate_endpoints():
+    """prompt_template / choice_symbols / score_levels / offset が個別・バッチAPIで反映されること (Issue #91)"""
+    recorded_prompts: List[str] = []
+
+    class _CaptureBackend(InferenceBackend):
+        @property
+        def is_cloud(self) -> bool:
+            return False
+
+        def forward(
+            self, model: str, messages: List[Dict[str, str]], top_logprobs: int = 10
+        ) -> Tuple[Dict[str, float], float]:
+            recorded_prompts.append(messages[1]["content"])
+            return {
+                "Yes": math.log(0.6),
+                "No": math.log(0.4),
+                "1": math.log(0.1),
+                "2": math.log(0.2),
+                "3": math.log(0.7),
+                "X": math.log(0.9),
+                "Y": math.log(0.1),
+            }, 1.0
+
+    pipeline = JudgePipeline(client=ZeroDecodeClient(backend=_CaptureBackend()))
+    app.dependency_overrides[get_pipeline] = lambda: pipeline
+    client = TestClient(app)
+
+    # /api/v1/noul: prompt_template="en"
+    r_noul = client.post("/api/v1/noul", json={"context_text": "hello", "prompt_template": "en"})
+    assert r_noul.status_code == 200
+    assert recorded_prompts[-1].startswith("[Target Text]\nhello")
+
+    # /api/v1/choice: choice_symbols + prompt_template
+    r_choice = client.post(
+        "/api/v1/choice",
+        json={
+            "context_text": "hello",
+            "labels": ["Alpha", "Beta"],
+            "swap_verify": False,
+            "prompt_template": "en",
+            "choice_symbols": ["X", "Y"],
+        },
+    )
+    assert r_choice.status_code == 200
+    assert r_choice.json()["verdict"] == "Alpha"
+    assert r_choice.json()["details"]["symbol"] == "X"
+    assert "Selected Symbol (X, Y):" in recorded_prompts[-1]
+
+    # /api/v1/score: score_levels=3 + prompt_template
+    r_score = client.post(
+        "/api/v1/score",
+        json={"context_text": "hello", "score_levels": 3, "prompt_template": "en"},
+    )
+    assert r_score.status_code == 200
+    assert list(r_score.json()["details"]["distribution"]) == ["1", "2", "3"]
+    assert "Evaluation Score (1-3):" in recorded_prompts[-1]
+
+    # /api/v1/multilabel: offset=-5.0 -> Yes の採用が抑制される
+    r_ml = client.post(
+        "/api/v1/multilabel",
+        json={"context_text": "hello", "labels": ["Sec"], "threshold": 0.5, "offset": -5.0, "prompt_template": "en"},
+    )
+    assert r_ml.status_code == 200
+    assert r_ml.json()["verdict"] == []
+    assert "[Target Category]" in recorded_prompts[-1]
+
+    # /api/v1/evaluate: prompt_template="en"
+    r_eval = client.post(
+        "/api/v1/evaluate",
+        json={"state": "hello", "prompt_template": "en", "questions": {"q": {"type": "noul"}}},
+    )
+    assert r_eval.status_code == 200
+    assert recorded_prompts[-1].startswith("[Target Text]\nhello")
