@@ -28,7 +28,12 @@ class ServerSettings(BaseModel):
         description="本番常駐軽量モデル (Tier 2 Lightweight)",
     )
     backend_endpoint: str = Field(
-        default_factory=lambda: os.environ.get("JEV_BACKEND_ENDPOINT", "http://localhost:11434/v1/chat/completions"),
+        default_factory=lambda: (
+            os.environ.get("JEV_BACKEND_ENDPOINT")
+            or os.environ.get("OLLAMA_ENDPOINT")
+            or os.environ.get("JEV_OLLAMA_ENDPOINT")
+            or "http://localhost:11434/v1/chat/completions"
+        ),
         description="Ollama / OpenAI互換エンドポイントURL",
     )
     log_level: str = Field(default_factory=lambda: os.environ.get("JEV_LOG_LEVEL", "info"), description="ログレベル")

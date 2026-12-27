@@ -8,7 +8,9 @@ Ollama は不要。
 import pytest
 
 from jev.server.api.v1 import judge as judge_module
+from jev.server.api.v1.system import _extract_ollama_base_url
 from jev.server.config import ServerSettings
+from jev.zero_decode import OllamaBackend
 
 
 def test_settings_read_environment_at_instantiation(monkeypatch: pytest.MonkeyPatch):
@@ -47,3 +49,35 @@ def test_create_pipeline_does_not_cache():
     b = judge_module.create_pipeline()
     assert a is not b
     assert a.default_model == judge_module.settings.default_model
+
+
+def test_backend_endpoint_priority_and_pipeline_wiring(monkeypatch: pytest.MonkeyPatch):
+    for key in ("JEV_BACKEND_ENDPOINT", "OLLAMA_ENDPOINT", "JEV_OLLAMA_ENDPOINT"):
+        monkeypatch.delenv(key, raising=False)
+    assert ServerSettings().backend_endpoint == "http://localhost:11434/v1/chat/completions"
+
+    monkeypatch.setenv("OLLAMA_ENDPOINT", "http://ollama.local:11434/v1/chat/completions")
+    assert ServerSettings().backend_endpoint == "http://ollama.local:11434/v1/chat/completions"
+
+    monkeypatch.setenv("JEV_BACKEND_ENDPOINT", "http://custom.local:11434/v1/chat/completions")
+    s = ServerSettings()
+    assert s.backend_endpoint == "http://custom.local:11434/v1/chat/completions"
+
+    monkeypatch.setattr(judge_module, "settings", s)
+    pipe = judge_module.create_pipeline()
+    assert isinstance(pipe.client.backend, OllamaBackend)
+    assert pipe.client.backend.endpoint_url == "http://custom.local:11434/v1/chat/completions"
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "expected"),
+    [
+        ("http://localhost:11434/v1/chat/completions", "http://localhost:11434"),
+        ("http://localhost:11434/v1/", "http://localhost:11434"),
+        ("http://localhost:11434/v1", "http://localhost:11434"),
+        ("http://localhost:11434/", "http://localhost:11434"),
+        ("http://localhost:11434", "http://localhost:11434"),
+    ],
+)
+def test_extract_ollama_base_url(endpoint: str, expected: str):
+    assert _extract_ollama_base_url(endpoint) == expected
