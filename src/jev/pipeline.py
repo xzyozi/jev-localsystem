@@ -5,10 +5,12 @@
 統合したエンドツーエンドの判定エンジンファサード。
 """
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 import logging
 import sys
 import time
-from typing import Any, List, Optional, Union
+from typing import Any, Iterator, List, Optional, Tuple, Union
 
 from jev.dto import JudgeRequestDTO, JudgeResponseDTO
 from jev.exceptions import (
@@ -20,6 +22,9 @@ from jev.prompt_templates import PromptTemplate, scoped_default_prompt_template
 from jev.task_registry import TaskRegistry, default_task_registry
 from jev.vram_manager import VRAMManager, default_vram_manager
 from jev.zero_decode import ZeroDecodeClient
+
+# 同一コンテキスト内で既にロック保持中の VRAMManager インスタンスID群（バッチ評価時の二重ロック防止）
+_held_vram_managers: ContextVar[Tuple[int, ...]] = ContextVar("_held_vram_managers", default=())
 
 logger = logging.getLogger("jev.pipeline")
 if not logger.handlers:
@@ -60,6 +65,24 @@ class JudgePipeline:
         self.task_registry = task_registry if task_registry is not None else default_task_registry
         self.default_prompt_template = default_prompt_template
 
+    @contextmanager
+    def hold_vram(self, bypass: bool = False) -> Iterator[None]:
+        """複数質問バッチ処理の全体を通じて単一の VRAM ロックを保持する (Issue #88)。
+
+        内側の judge() 呼び出しは同一コンテキスト内で既にロックを保持していれば再入せずそのまま実行する。
+        """
+        vm_id = id(self.vram_manager)
+        held = _held_vram_managers.get()
+        if bypass or vm_id in held:
+            yield
+            return
+        with self.vram_manager.acquire(bypass=False):
+            token = _held_vram_managers.set((*held, vm_id))
+            try:
+                yield
+            finally:
+                _held_vram_managers.reset(token)
+
     def judge(
         self,
         request: JudgeRequestDTO,
@@ -86,10 +109,14 @@ class JudgePipeline:
 
         t_start = time.perf_counter()
 
-        # 2. VRAM Manager による直列実行ロック (クラウド時はバイパス)
+        # 2. VRAM Manager による直列実行ロック (クラウド時またはバッチ外枠で保持済みならバイパス)
+        already_held = id(self.vram_manager) in _held_vram_managers.get()
         fallback_template = self.default_prompt_template if request.prompt_template is None else None
         try:
-            with self.vram_manager.acquire(bypass=is_cloud), scoped_default_prompt_template(fallback_template):
+            with (
+                self.vram_manager.acquire(bypass=is_cloud or already_held),
+                scoped_default_prompt_template(fallback_template),
+            ):
                 return self.task_registry.execute(request, model_name, t_start, active_client)
 
         except (PayloadTooLargeError, QueueTimeoutError, BackendConnectionError):

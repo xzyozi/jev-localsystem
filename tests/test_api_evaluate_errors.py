@@ -121,3 +121,31 @@ def test_evaluate_rejects_non_positive_temperature(bad_temperature: float):
     }
     resp = _client(_Backend({"3": -0.1})).post("/api/v1/evaluate", json=payload)
     assert resp.status_code == 422, resp.text
+
+
+def test_evaluate_uses_single_vram_lock_and_metrics_uses_di_manager():
+    """/api/v1/evaluate の質問ループ全体が1回のロックで保護され、/vram/metrics が DI 参照されること (Issue #88)"""
+    from jev.vram_manager import VRAMManager
+
+    vm = VRAMManager()
+    pipe = JudgePipeline(client=ZeroDecodeClient(backend=_Backend({"Yes": -0.1, "No": -3.0})), vram_manager=vm)
+    app.dependency_overrides[get_pipeline] = lambda: pipe
+    client = TestClient(app)
+
+    resp = client.post(
+        "/api/v1/evaluate",
+        json={
+            "state": "test state",
+            "questions": {
+                "q1": {"type": "noul"},
+                "q2": {"type": "noul"},
+                "q3": {"type": "noul"},
+            },
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    assert vm.get_metrics()["total_processed"] == 1
+
+    metrics_resp = client.get("/api/v1/vram/metrics")
+    assert metrics_resp.status_code == 200
+    assert metrics_resp.json()["total_processed"] == 1

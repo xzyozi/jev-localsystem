@@ -56,16 +56,21 @@ def evaluate_batch(
 
     # クラウドクライアントの動的解決 (Issue #15)
     custom_client = _resolve_client(request)
+    is_cloud = custom_client.is_cloud if custom_client is not None else pipeline.client.is_cloud
+
+    # バッチ全体の事前検証と単一 VRAM ロックで質問間の割り込みを防ぐ (Issue #88)
+    pipeline.vram_manager.validate_payload_limits(state_str, bypass=is_cloud)
 
     answers: Dict[str, Any] = {}
     usages: List[Optional[UsageDict]] = []
 
-    for q_name, q in request.questions.items():
-        answer, usage = pipeline.task_registry.execute_batch_question(
-            q, state_str, request, pipeline, target_model, custom_client
-        )
-        answers[q_name] = answer
-        usages.append(usage)
+    with pipeline.hold_vram(bypass=is_cloud):
+        for q_name, q in request.questions.items():
+            answer, usage = pipeline.task_registry.execute_batch_question(
+                q, state_str, request, pipeline, target_model, custom_client
+            )
+            answers[q_name] = answer
+            usages.append(usage)
 
     total_latency_ms = (time.perf_counter() - t_start) * 1000.0
 

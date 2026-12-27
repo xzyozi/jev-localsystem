@@ -1,8 +1,10 @@
 """JEV REST API システム運用・監視・メトリクスルーターモジュール"""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 import requests
 
+from jev import JudgePipeline
+from jev.server.api.v1.judge import get_pipeline
 from jev.server.config import settings
 from jev.server.schemas import (
     HealthResponse,
@@ -10,7 +12,6 @@ from jev.server.schemas import (
     ModelListResponse,
     VRAMMetricsResponse,
 )
-from jev.vram_manager import default_vram_manager
 
 router = APIRouter(tags=["System"])
 
@@ -46,9 +47,9 @@ def health_check() -> HealthResponse:
 
 
 @router.get("/api/v1/vram/metrics", response_model=VRAMMetricsResponse, summary="VRAMリソース・キュー稼働監視")
-def get_vram_metrics() -> VRAMMetricsResponse:
+def get_vram_metrics(pipeline: JudgePipeline = Depends(get_pipeline)) -> VRAMMetricsResponse:
     """単一GPUリソース保護のための直列セマフォ稼働状況および累計処理リクエスト数を取得します。"""
-    metrics = default_vram_manager.get_metrics()
+    metrics = pipeline.vram_manager.get_metrics()
     return VRAMMetricsResponse(
         waiting_queue_count=metrics["waiting_queue_count"],
         is_running=metrics["is_running"],
