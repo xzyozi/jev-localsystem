@@ -10,12 +10,24 @@ from abc import ABC, abstractmethod
 import logging
 import os
 import sys
+import threading
 import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import requests
 
 from jev.exceptions import BackendConnectionError
+
+_http_thread_local = threading.local()
+
+
+def _get_http_session() -> requests.Session:
+    """スレッドローカルの requests.Session を取得する（Keep-Alive再利用・スレッド安全）。"""
+    session: Optional[requests.Session] = getattr(_http_thread_local, "session", None)
+    if session is None:
+        session = requests.Session()
+        _http_thread_local.session = session
+    return session
 
 logger = logging.getLogger("jev.zero_decode")
 if not logger.handlers:
@@ -99,11 +111,13 @@ def _post_chat_completion(
     timeout_sec: float,
     connect_error_prefix: str,
     http_error_prefix: str,
+    session: Optional[requests.Session] = None,
 ) -> Tuple[Dict[str, float], float, Optional[UsageDict]]:
     """OpenAI 互換 chat/completions API へ 1 サイクル推論を送信し、logprobs・遅延・usage を返す。"""
     t_start = time.perf_counter()
+    http_session = session or _get_http_session()
     try:
-        resp = requests.post(
+        resp = http_session.post(
             endpoint_url,
             json=payload,
             headers=headers,
@@ -121,7 +135,13 @@ def _post_chat_completion(
         logger.error(msg)
         raise BackendConnectionError(msg)
 
-    data = resp.json()
+    try:
+        data = resp.json()
+    except ValueError as e:
+        msg = f"{http_error_prefix} returned invalid JSON at {endpoint_url}: {e}"
+        logger.error(msg)
+        raise BackendConnectionError(msg) from e
+
     return _parse_logprobs(data), latency_ms, _parse_usage(data)
 
 
@@ -247,6 +267,11 @@ class OllamaBackend(InferenceBackend):
         target_tokens: Optional[Sequence[str]] = None,
         top_logprobs: int = 10,
     ) -> Tuple[Dict[str, float], float, Optional[UsageDict]]:
+        if target_tokens and type(self).forward_constrained is not InferenceBackend.forward_constrained:
+            logprobs, latency_ms = self.forward_constrained(
+                model, messages, target_tokens, top_logprobs=top_logprobs
+            )
+            return logprobs, latency_ms, None
         return _post_chat_completion(
             endpoint_url=self.endpoint_url,
             payload=_build_chat_payload(model, messages, top_logprobs),
@@ -261,6 +286,12 @@ class OpenAIBackend(InferenceBackend):
     """クラウド OpenAI 互換用 Zero-Decode バックエンド (Issue #15)"""
 
     DEFAULT_BASE_URL = "https://api.openai.com/v1"
+    _PROVIDER_ENV_SPECS: Tuple[Tuple[str, str], ...] = (
+        ("OPENAI_API_KEY", "https://api.openai.com/v1"),
+        ("OPENJEV_API_KEY", "https://api.openai.com/v1"),
+        ("CEREBRAS_API_KEY", "https://api.cerebras.ai/v1"),
+        ("GROQ_API_KEY", "https://api.groq.com/openai/v1"),
+    )
 
     def __init__(
         self,
@@ -268,20 +299,18 @@ class OpenAIBackend(InferenceBackend):
         base_url: Optional[str] = None,
         timeout_sec: float = 30.0,
     ):
-        self.api_key = (
-            api_key
-            or os.environ.get("OPENAI_API_KEY")
-            or os.environ.get("OPENJEV_API_KEY")
-            or os.environ.get("CEREBRAS_API_KEY")
-            or os.environ.get("GROQ_API_KEY")
-            or ""
-        )
-        base = (
-            base_url
-            or os.environ.get("OPENAI_BASE_URL")
-            or os.environ.get("OPENJEV_BASE_URL")
-            or self.DEFAULT_BASE_URL
-        )
+        resolved_key = api_key or ""
+        inferred_base_url = self.DEFAULT_BASE_URL
+        if not resolved_key:
+            for env_name, provider_base_url in self._PROVIDER_ENV_SPECS:
+                env_val = os.environ.get(env_name)
+                if env_val:
+                    resolved_key = env_val
+                    inferred_base_url = provider_base_url
+                    break
+
+        self.api_key = resolved_key
+        base = base_url or os.environ.get("OPENAI_BASE_URL") or os.environ.get("OPENJEV_BASE_URL") or inferred_base_url
         self.endpoint_url = f"{base.rstrip('/')}/chat/completions"
         self.timeout_sec = timeout_sec
 
@@ -305,6 +334,11 @@ class OpenAIBackend(InferenceBackend):
         target_tokens: Optional[Sequence[str]] = None,
         top_logprobs: int = 10,
     ) -> Tuple[Dict[str, float], float, Optional[UsageDict]]:
+        if target_tokens and type(self).forward_constrained is not InferenceBackend.forward_constrained:
+            logprobs, latency_ms = self.forward_constrained(
+                model, messages, target_tokens, top_logprobs=top_logprobs
+            )
+            return logprobs, latency_ms, None
         if not self.api_key:
             raise BackendConnectionError(
                 "OpenAI API key is missing. Set OPENAI_API_KEY in environment or pass api_key."

@@ -11,6 +11,7 @@ Prefix Caching を有効に保つ構造）を全テンプレートで維持す�
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+import threading
 from typing import Dict, Iterator, List, Optional, Tuple, Union
 
 from jev.dto import DEFAULT_SCORE_LEVELS
@@ -165,18 +166,22 @@ _BUILTIN_TEMPLATES: Dict[str, PromptTemplate] = {
 
 # 利用者が register_prompt_template() で追加したテンプレート（組み込みより優先して評価する）
 _custom_templates: List[PromptTemplate] = []
+_custom_templates_lock = threading.Lock()
 
 
 def register_prompt_template(template: PromptTemplate) -> None:
     """テンプレートを追加する。組み込みより優先され、後から追加したものが先に評価される。"""
     if not template.name or not template.name.strip():
         raise ValueError("PromptTemplate.name must be non-empty")
-    _custom_templates.insert(0, template)
+    with _custom_templates_lock:
+        _custom_templates[:] = [t for t in _custom_templates if t.name != template.name]
+        _custom_templates.insert(0, template)
 
 
 def clear_custom_prompt_templates() -> None:
     """register_prompt_template() で追加したテンプレートをすべて削除する（主にテスト用）。"""
-    _custom_templates.clear()
+    with _custom_templates_lock:
+        _custom_templates.clear()
 
 
 _default_template_ctx: ContextVar[Optional[Union[str, PromptTemplate]]] = ContextVar(
@@ -207,10 +212,12 @@ def resolve_prompt_template(template: Optional[Union[str, PromptTemplate]] = Non
     target_name = DEFAULT_TEMPLATE_NAME if effective is None else effective
     if not isinstance(target_name, str):
         raise TypeError(f"template must be str, PromptTemplate, or None (got {type(effective).__name__})")
-    for custom in _custom_templates:
+    with _custom_templates_lock:
+        custom_snapshot = tuple(_custom_templates)
+    for custom in custom_snapshot:
         if custom.name == target_name:
             return custom
     if target_name in _BUILTIN_TEMPLATES:
         return _BUILTIN_TEMPLATES[target_name]
-    available = sorted({*_BUILTIN_TEMPLATES.keys(), *(t.name for t in _custom_templates)})
+    available = sorted({*_BUILTIN_TEMPLATES.keys(), *(t.name for t in custom_snapshot)})
     raise ValueError(f"Unknown prompt template: {target_name!r} (available: {', '.join(available)})")

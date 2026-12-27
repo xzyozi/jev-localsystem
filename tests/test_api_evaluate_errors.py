@@ -109,3 +109,15 @@ def test_success_response_keeps_values_and_has_null_error_message():
     assert noul["status"] == "SUCCESS"
     assert noul["noul"] == pytest.approx(0.9, abs=1e-3)
     assert noul["error_message"] is None
+
+
+@pytest.mark.parametrize("bad_temperature", [0.0, -0.5, -1.0])
+def test_evaluate_rejects_non_positive_temperature(bad_temperature: float):
+    """temperature <= 0.0 は HTTP 422 で拒否されること (Issue #97)"""
+    payload = {
+        "state": "x",
+        "questions": {"s": {"type": "score"}},
+        "temperature": bad_temperature,
+    }
+    resp = _client(_Backend({"3": -0.1})).post("/api/v1/evaluate", json=payload)
+    assert resp.status_code == 422, resp.text

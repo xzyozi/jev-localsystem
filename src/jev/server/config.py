@@ -5,6 +5,13 @@ import os
 from pydantic import BaseModel, Field
 
 
+def _parse_cors_origins() -> list[str]:
+    """JEV_CORS_ORIGINS をパースし、空白・空要素を除去する。"""
+    raw = os.environ.get("JEV_CORS_ORIGINS", "*")
+    origins = [item.strip() for item in raw.split(",") if item.strip()]
+    return origins or ["*"]
+
+
 class ServerSettings(BaseModel):
     """JEV REST API サーバー環境設定
 
@@ -16,8 +23,12 @@ class ServerSettings(BaseModel):
     host: str = Field(default_factory=lambda: os.environ.get("JEV_HOST", "0.0.0.0"), description="バインド先ホスト")
     port: int = Field(default_factory=lambda: int(os.environ.get("JEV_PORT", "8000")), description="リッスンポート番号")
     cors_origins: list[str] = Field(
-        default_factory=lambda: os.environ.get("JEV_CORS_ORIGINS", "*").split(","),
+        default_factory=_parse_cors_origins,
         description="CORS許可オリジン一覧",
+    )
+    cors_allow_credentials: bool = Field(
+        default_factory=lambda: os.environ.get("JEV_CORS_ALLOW_CREDENTIALS", "false").lower() in ("1", "true", "yes"),
+        description="CORSで認証情報（Cookie/Authorization）を許可するか（'*'指定時は常に無効）",
     )
     default_model: str = Field(
         default_factory=lambda: os.environ.get("JEV_DEFAULT_MODEL", "qwen3:8b"),
@@ -28,7 +39,12 @@ class ServerSettings(BaseModel):
         description="本番常駐軽量モデル (Tier 2 Lightweight)",
     )
     backend_endpoint: str = Field(
-        default_factory=lambda: os.environ.get("JEV_BACKEND_ENDPOINT", "http://localhost:11434/v1/chat/completions"),
+        default_factory=lambda: (
+            os.environ.get("JEV_BACKEND_ENDPOINT")
+            or os.environ.get("OLLAMA_ENDPOINT")
+            or os.environ.get("JEV_OLLAMA_ENDPOINT")
+            or "http://localhost:11434/v1/chat/completions"
+        ),
         description="Ollama / OpenAI互換エンドポイントURL",
     )
     log_level: str = Field(default_factory=lambda: os.environ.get("JEV_LOG_LEVEL", "info"), description="ログレベル")

@@ -388,3 +388,58 @@ def test_custom_task_handler_protocol_and_batch_handler() -> None:
     )
     assert answer == {"type": "char_count", "length": 5, "status": "SUCCESS"}
     assert usage == {"input_tokens": 1, "output_tokens": 0}
+
+
+def test_overwrite_without_batch_handler_removes_stale_handler() -> None:
+    """overwrite=True で batch_handler=None の定義を上書きすると古い batch_handler が残らないこと (Issue #93)"""
+    registry = TaskRegistry(include_builtins=True)
+
+    def _dummy_exec(
+        request: JudgeRequestDTO,
+        model_name: str,
+        t_start: float,
+        client: ZeroDecodeClient,
+    ) -> JudgeResponseDTO:
+        return JudgeResponseDTO(
+            task_type=request.task_type,
+            status="SUCCESS",
+            verdict="ok",
+            latency_ms=1.0,
+        )
+
+    def _dummy_batch(
+        q: Any,
+        state_str: str,
+        request: EvaluateRequestDTO,
+        pipeline: JudgePipeline,
+        target_model: str,
+        custom_client: Optional[ZeroDecodeClient],
+    ) -> Tuple[Dict[str, Any], Optional[UsageDict]]:
+        return {"type": "custom_x"}, None
+
+    registry.register(TaskDefinition(name="custom_x", execute=_dummy_exec, batch_handler=_dummy_batch))
+    assert registry.get_batch_handler("custom_x") is _dummy_batch
+
+    registry.register(TaskDefinition(name="custom_x", execute=_dummy_exec), overwrite=True)
+    with pytest.raises(ValueError, match="Unknown batch question type: custom_x"):
+        registry.get_batch_handler("custom_x")
+
+
+def test_pipeline_shortcuts_use_custom_task_registry() -> None:
+    """JudgePipeline(task_registry=custom) のショートカットがカスタムレジストリで検証されること (Issue #93)"""
+    registry = TaskRegistry(include_builtins=False)
+
+    def _custom_noul(
+        request: JudgeRequestDTO,
+        model_name: str,
+        t_start: float,
+        client: ZeroDecodeClient,
+    ) -> JudgeResponseDTO:
+        return JudgeResponseDTO(task_type="noul", status="SUCCESS", verdict="CUSTOM", latency_ms=1.0)
+
+    registry.register(TaskDefinition(name="noul", execute=_custom_noul))
+    pipe = JudgePipeline(client=ZeroDecodeClient(backend=_MockBackend()), task_registry=registry)
+    assert pipe.judge_noul("テスト").verdict == "CUSTOM"
+
+    with pytest.raises(ValidationError, match="Unknown task_type: choice"):
+        pipe.judge_choice("テスト", labels=["A", "B"])

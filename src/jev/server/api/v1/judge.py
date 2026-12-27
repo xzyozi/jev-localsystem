@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Depends
 
-from jev import JudgePipeline, JudgeRequestDTO, JudgeResponseDTO
+from jev import JudgePipeline, JudgeRequestDTO, JudgeResponseDTO, ZeroDecodeClient
 from jev.server.config import settings
 from jev.server.schemas import (
     ChoiceRequest,
@@ -22,6 +22,7 @@ def create_pipeline() -> JudgePipeline:
     return JudgePipeline(
         default_model=settings.default_model,
         lightweight_model=settings.lightweight_model,
+        client=ZeroDecodeClient(endpoint_url=settings.backend_endpoint),
     )
 
 

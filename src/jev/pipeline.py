@@ -8,7 +8,7 @@
 import logging
 import sys
 import time
-from typing import List, Optional, Union
+from typing import Any, List, Optional, Union
 
 from jev.dto import JudgeRequestDTO, JudgeResponseDTO
 from jev.exceptions import (
@@ -109,6 +109,12 @@ class JudgePipeline:
     # ヘルパーショートカットメソッド
     # ==========================================
 
+    def _build_request(self, **kwargs: Any) -> JudgeRequestDTO:
+        """パイプライン自身の task_registry コンテキストで JudgeRequestDTO を構築・検証する"""
+        if self.task_registry is default_task_registry:
+            return JudgeRequestDTO(**kwargs)
+        return JudgeRequestDTO.model_validate(kwargs, context={"task_registry": self.task_registry})
+
     def judge_noul(
         self,
         context_text: str,
@@ -117,7 +123,7 @@ class JudgePipeline:
         client: Optional[ZeroDecodeClient] = None,
     ) -> JudgeResponseDTO:
         """Noul (真偽判定) のショートカットメソッド"""
-        req = JudgeRequestDTO(
+        req = self._build_request(
             task_type="noul",
             context_text=context_text,
             rule_definition=rule_definition,
@@ -135,7 +141,7 @@ class JudgePipeline:
         client: Optional[ZeroDecodeClient] = None,
     ) -> JudgeResponseDTO:
         """Choice (単一選択) のショートカットメソッド"""
-        req = JudgeRequestDTO(
+        req = self._build_request(
             task_type="choice",
             context_text=context_text,
             labels=labels,
@@ -155,7 +161,7 @@ class JudgePipeline:
         score_levels: int = 5,
     ) -> JudgeResponseDTO:
         """Score (段階評価) のショートカットメソッド（score_levels: 段数 2〜9、既定 5）"""
-        req = JudgeRequestDTO(
+        req = self._build_request(
             task_type="score",
             context_text=context_text,
             rule_definition=rule_definition,
@@ -176,7 +182,7 @@ class JudgePipeline:
         offset: float = 0.0,
     ) -> JudgeResponseDTO:
         """Multi-Label (複数選択) のショートカットメソッド（threshold: 採用閾値、offset: Logit差分オフセット）"""
-        req = JudgeRequestDTO(
+        req = self._build_request(
             task_type="multilabel",
             context_text=context_text,
             labels=labels,

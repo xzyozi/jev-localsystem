@@ -15,13 +15,23 @@ from jev.vram_manager import default_vram_manager
 router = APIRouter(tags=["System"])
 
 
+def _extract_ollama_base_url(endpoint: str) -> str:
+    """推論エンドポイントURLから Ollama ベースURLを取り出す。"""
+    stripped = endpoint.rstrip("/")
+    if "/v1/" in stripped:
+        return stripped.split("/v1/", 1)[0].rstrip("/")
+    if stripped.endswith("/v1"):
+        return stripped[:-3].rstrip("/")
+    return stripped
+
+
 @router.get("/health", response_model=HealthResponse, summary="ヘルスチェック (死活・疎通監視)")
 def health_check() -> HealthResponse:
     """サーバーの稼働状態およびOllama推論バックエンドへの疎通確認を行います。"""
     backend_ok = False
     try:
         # Ollama のベースURL (/api/tags または /) に疎通確認
-        base_url = settings.backend_endpoint.split("/v1/")[0]
+        base_url = _extract_ollama_base_url(settings.backend_endpoint)
         resp = requests.get(f"{base_url}/api/tags", timeout=2.0)
         backend_ok = (resp.status_code == 200)
     except Exception:

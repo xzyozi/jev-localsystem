@@ -83,7 +83,7 @@ def test_merge_usage_handles_none_and_partial_values() -> None:
     ) == {"input_tokens": 25, "output_tokens": 2}
 
 
-@patch("requests.post")
+@patch("requests.Session.post")
 def test_ollama_backend_extracts_usage_and_preserves_forward_tuple(mock_post: MagicMock) -> None:
     mock_resp = MagicMock()
     mock_resp.status_code = 200
@@ -109,7 +109,7 @@ def test_ollama_backend_extracts_usage_and_preserves_forward_tuple(mock_post: Ma
     assert latency2 >= 0.0
 
 
-@patch("requests.post")
+@patch("requests.Session.post")
 def test_openai_backend_usage_and_missing_usage_handling(mock_post: MagicMock) -> None:
     mock_resp = MagicMock()
     mock_resp.status_code = 200
@@ -202,6 +202,50 @@ def test_api_evaluate_and_judge_return_aggregated_usage() -> None:
         assert eval_resp.json()["usage"] == {"input_tokens": 300, "output_tokens": 6}
     finally:
         app.dependency_overrides.clear()
+
+
+def test_builtin_backend_subclass_forward_constrained_is_invoked() -> None:
+    """OllamaBackend / OpenAIBackend サブクラスが forward_constrained を実装した際に呼ばれること (Issue #94)."""
+
+    class _ConstrainedOllama(OllamaBackend):
+        def __init__(self) -> None:
+            super().__init__()
+            self.seen_tokens: List[str] = []
+
+        def forward_constrained(
+            self,
+            model: str,
+            messages: List[Dict[str, str]],
+            target_tokens: Sequence[str],
+            top_logprobs: int = 10,
+        ) -> Tuple[Dict[str, float], float]:
+            self.seen_tokens = list(target_tokens)
+            return {"Yes": -0.05, "No": -3.0}, 1.0
+
+    class _ConstrainedOpenAI(OpenAIBackend):
+        def __init__(self) -> None:
+            super().__init__(api_key="sk-test")
+            self.seen_tokens: List[str] = []
+
+        def forward_constrained(
+            self,
+            model: str,
+            messages: List[Dict[str, str]],
+            target_tokens: Sequence[str],
+            top_logprobs: int = 10,
+        ) -> Tuple[Dict[str, float], float]:
+            self.seen_tokens = list(target_tokens)
+            return {"Yes": -0.05, "No": -3.0}, 1.0
+
+    ollama_sub = _ConstrainedOllama()
+    res_ollama = JudgePipeline(client=ZeroDecodeClient(backend=ollama_sub)).judge_noul("テスト")
+    assert res_ollama.status == "SUCCESS"
+    assert ollama_sub.seen_tokens == ["Yes", "No", " Yes", " No"]
+
+    openai_sub = _ConstrainedOpenAI()
+    res_openai = JudgePipeline(client=ZeroDecodeClient(backend=openai_sub)).judge_noul("test")
+    assert res_openai.status == "SUCCESS"
+    assert openai_sub.seen_tokens == ["Yes", "No", " Yes", " No"]
 
 
 @pytest.mark.ollama
