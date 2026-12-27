@@ -247,6 +247,11 @@ class OllamaBackend(InferenceBackend):
         target_tokens: Optional[Sequence[str]] = None,
         top_logprobs: int = 10,
     ) -> Tuple[Dict[str, float], float, Optional[UsageDict]]:
+        if target_tokens and type(self).forward_constrained is not InferenceBackend.forward_constrained:
+            logprobs, latency_ms = self.forward_constrained(
+                model, messages, target_tokens, top_logprobs=top_logprobs
+            )
+            return logprobs, latency_ms, None
         return _post_chat_completion(
             endpoint_url=self.endpoint_url,
             payload=_build_chat_payload(model, messages, top_logprobs),
@@ -305,6 +310,11 @@ class OpenAIBackend(InferenceBackend):
         target_tokens: Optional[Sequence[str]] = None,
         top_logprobs: int = 10,
     ) -> Tuple[Dict[str, float], float, Optional[UsageDict]]:
+        if target_tokens and type(self).forward_constrained is not InferenceBackend.forward_constrained:
+            logprobs, latency_ms = self.forward_constrained(
+                model, messages, target_tokens, top_logprobs=top_logprobs
+            )
+            return logprobs, latency_ms, None
         if not self.api_key:
             raise BackendConnectionError(
                 "OpenAI API key is missing. Set OPENAI_API_KEY in environment or pass api_key."
