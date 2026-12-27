@@ -252,7 +252,7 @@ class EvaluateRequestDTO(BaseModel):
         default=None, description="APIキー（クラウド用）"
     )
     temperature: float = Field(
-        default=1.0, description="温度パラメータ"
+        default=1.0, gt=0.0, description="温度パラメータ（>0.0）"
     )
     swap_verify: bool = Field(
         default=False, description="ChoiceタスクでのA/Bスワップ検証有無"
