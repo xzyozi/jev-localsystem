@@ -81,3 +81,42 @@ def test_backend_endpoint_priority_and_pipeline_wiring(monkeypatch: pytest.Monke
 )
 def test_extract_ollama_base_url(endpoint: str, expected: str):
     assert _extract_ollama_base_url(endpoint) == expected
+
+
+def test_cors_settings_safe_defaults_and_trimming(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("JEV_CORS_ORIGINS", raising=False)
+    monkeypatch.delenv("JEV_CORS_ALLOW_CREDENTIALS", raising=False)
+    s_default = ServerSettings()
+    assert s_default.cors_origins == ["*"]
+    assert s_default.cors_allow_credentials is False
+
+    monkeypatch.setenv("JEV_CORS_ORIGINS", " http://a.example , , http://b.example , ")
+    monkeypatch.setenv("JEV_CORS_ALLOW_CREDENTIALS", "true")
+    s_custom = ServerSettings()
+    assert s_custom.cors_origins == ["http://a.example", "http://b.example"]
+    assert s_custom.cors_allow_credentials is True
+
+    monkeypatch.setenv("JEV_CORS_ORIGINS", " , ")
+    assert ServerSettings().cors_origins == ["*"]
+
+
+def test_cors_middleware_disables_credentials_for_wildcard(monkeypatch: pytest.MonkeyPatch):
+    import importlib
+
+    from fastapi.middleware.cors import CORSMiddleware
+
+    app_module = importlib.import_module("jev.server.app")
+
+    wildcard_settings = ServerSettings(cors_origins=["*"], cors_allow_credentials=True)
+    monkeypatch.setattr(app_module, "settings", wildcard_settings)
+    test_app = app_module.create_app()
+    cors_mw = next(mw for mw in test_app.user_middleware if mw.cls is CORSMiddleware)
+    assert cors_mw.kwargs["allow_credentials"] is False
+    assert cors_mw.kwargs["allow_origins"] == ["*"]
+
+    explicit_settings = ServerSettings(cors_origins=["https://app.example"], cors_allow_credentials=True)
+    monkeypatch.setattr(app_module, "settings", explicit_settings)
+    test_app_explicit = app_module.create_app()
+    cors_mw_explicit = next(mw for mw in test_app_explicit.user_middleware if mw.cls is CORSMiddleware)
+    assert cors_mw_explicit.kwargs["allow_credentials"] is True
+    assert cors_mw_explicit.kwargs["allow_origins"] == ["https://app.example"]
