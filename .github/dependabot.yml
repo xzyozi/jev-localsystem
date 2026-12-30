@@ -4,6 +4,7 @@ updates:
   # GitHub Actions: コミット SHA でピン留めしたアクションの更新（行末コメントの # v4 も追従する）
   - package-ecosystem: "github-actions"
     directory: "/"
+    target-branch: "develop"
     schedule:
       interval: "weekly"
     cooldown:
@@ -14,6 +15,7 @@ updates:
   # Python (uv): pyproject.toml / uv.lock の依存更新
   - package-ecosystem: "uv"
     directory: "/"
+    target-branch: "develop"
     schedule:
       interval: "weekly"
     cooldown:

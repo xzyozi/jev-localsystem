@@ -160,3 +160,18 @@ def test_client_without_target_tokens_calls_plain_forward():
     client.forward("m", [{"role": "user", "content": "x"}])
     assert backend.targets == []
     assert backend.forward_calls == 1
+
+
+def test_register_same_name_profile_replaces_existing_entry():
+    """同名プロファイル再登録時に古いエントリが残らず重複しないこと (Issue #93)"""
+    from jev import model_profiles as mp_module
+    from jev.model_profiles import ModelProfile, clear_custom_model_profiles, register_model_profile, resolve_prefill
+
+    clear_custom_model_profiles()
+    try:
+        register_model_profile(ModelProfile(name="dup-prof", match=("dup-model",), prefill="<v1>"))
+        register_model_profile(ModelProfile(name="dup-prof", match=("dup-model",), prefill="<v2>"))
+        assert len([p for p in mp_module._custom_profiles if p.name == "dup-prof"]) == 1
+        assert resolve_prefill("dup-model:latest") == "<v2>"
+    finally:
+        clear_custom_model_profiles()

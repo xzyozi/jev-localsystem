@@ -49,7 +49,7 @@ def _make_mock_openai_response(token: str, logprob: float = -0.1):
     }
 
 
-@patch("requests.post")
+@patch("requests.Session.post")
 def test_pipeline_cloud_bypass_and_execution(mock_post):
     """JudgePipeline がクラウド推論時に VRAM ロックをバイパスして正常終了すること"""
     mock_resp = MagicMock()
@@ -73,7 +73,7 @@ def test_pipeline_cloud_bypass_and_execution(mock_post):
     assert res.confidence > 0.5
 
 
-@patch("requests.post")
+@patch("requests.Session.post")
 def test_api_evaluate_cloud_model(mock_post):
     """POST /api/v1/evaluate にクラウドモデルと api_key を渡した際のエンドツーエンド検証"""
     mock_resp = MagicMock()

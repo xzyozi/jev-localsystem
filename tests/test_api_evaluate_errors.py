@@ -109,3 +109,100 @@ def test_success_response_keeps_values_and_has_null_error_message():
     assert noul["status"] == "SUCCESS"
     assert noul["noul"] == pytest.approx(0.9, abs=1e-3)
     assert noul["error_message"] is None
+
+
+@pytest.mark.parametrize("bad_temperature", [0.0, -0.5, -1.0])
+def test_evaluate_rejects_non_positive_temperature(bad_temperature: float):
+    """temperature <= 0.0 は HTTP 422 で拒否されること (Issue #97)"""
+    payload = {
+        "state": "x",
+        "questions": {"s": {"type": "score"}},
+        "temperature": bad_temperature,
+    }
+    resp = _client(_Backend({"3": -0.1})).post("/api/v1/evaluate", json=payload)
+    assert resp.status_code == 422, resp.text
+
+
+def test_evaluate_uses_single_vram_lock_and_metrics_uses_di_manager():
+    """/api/v1/evaluate の質問ループ全体が1回のロックで保護され、/vram/metrics が DI 参照されること (Issue #88)"""
+    from jev.vram_manager import VRAMManager
+
+    vm = VRAMManager()
+    pipe = JudgePipeline(client=ZeroDecodeClient(backend=_Backend({"Yes": -0.1, "No": -3.0})), vram_manager=vm)
+    app.dependency_overrides[get_pipeline] = lambda: pipe
+    client = TestClient(app)
+
+    resp = client.post(
+        "/api/v1/evaluate",
+        json={
+            "state": "test state",
+            "questions": {
+                "q1": {"type": "noul"},
+                "q2": {"type": "noul"},
+                "q3": {"type": "noul"},
+            },
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    assert vm.get_metrics()["total_processed"] == 1
+
+    metrics_resp = client.get("/api/v1/vram/metrics")
+    assert metrics_resp.status_code == 200
+    assert metrics_resp.json()["total_processed"] == 1
+
+
+@pytest.mark.parametrize(
+    "blocked_url",
+    [
+        "http://169.254.169.254/latest/meta-data",
+        "http://127.0.0.1:8080/v1",
+        "http://10.0.0.5/v1",
+        "http://localhost:11434/v1",
+        "http://metadata.google.internal/computeMetadata/v1",
+        "file:///etc/passwd",
+    ],
+)
+def test_evaluate_blocks_ssrf_base_urls(blocked_url: str, monkeypatch: pytest.MonkeyPatch):
+    """許可リスト未指定時に危険な base_url を HTTP 400 で拒否すること (Issue #90)"""
+    from jev.server.api.v1 import evaluate as eval_module
+    from jev.server.config import ServerSettings
+
+    monkeypatch.setattr(
+        eval_module,
+        "settings",
+        ServerSettings(allow_custom_base_url=True, allowed_base_url_hosts=[]),
+    )
+    resp = _client(_Backend({"Yes": -0.1, "No": -3.0})).post(
+        "/api/v1/evaluate",
+        json={"state": "x", "base_url": blocked_url, "questions": {"n": {"type": "noul"}}},
+    )
+    assert resp.status_code == 400, resp.text
+
+
+def test_evaluate_custom_base_url_policy_allowlist_and_disable(monkeypatch: pytest.MonkeyPatch):
+    """JEV_ALLOW_CUSTOM_BASE_URL=false と JEV_ALLOWED_BASE_URL_HOSTS が機能すること (Issue #90)"""
+    from jev.server.api.v1 import evaluate as eval_module
+    from jev.server.config import ServerSettings
+
+    monkeypatch.setattr(eval_module, "settings", ServerSettings(allow_custom_base_url=False))
+    resp_disabled = _client(_Backend({"Yes": -0.1})).post(
+        "/api/v1/evaluate",
+        json={"state": "x", "base_url": "https://api.openai.com/v1", "questions": {"n": {"type": "noul"}}},
+    )
+    assert resp_disabled.status_code == 400
+    assert "disabled" in resp_disabled.json()["detail"]
+
+    monkeypatch.setattr(
+        eval_module,
+        "settings",
+        ServerSettings(allow_custom_base_url=True, allowed_base_url_hosts=["trusted.internal:8000"]),
+    )
+    # 許可リスト外は 400
+    resp_denied = _client(_Backend({"Yes": -0.1})).post(
+        "/api/v1/evaluate",
+        json={"state": "x", "base_url": "https://api.openai.com/v1", "questions": {"n": {"type": "noul"}}},
+    )
+    assert resp_denied.status_code == 400
+    # 許可リスト一致なら検証を通過
+    eval_module._validate_custom_base_url("http://trusted.internal:8000/v1")
+    eval_module._validate_custom_base_url("https://trusted.internal:8000/v1")

@@ -40,11 +40,12 @@ def create_app() -> FastAPI:
         redoc_url="/redoc",
     )
 
-    # CORS ミドルウェア設定
+    # CORS ミドルウェア設定（ワイルドカード指定時は allow_credentials を必ず無効化する）
+    allow_credentials = settings.cors_allow_credentials and "*" not in settings.cors_origins
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
-        allow_credentials=True,
+        allow_credentials=allow_credentials,
         allow_methods=["*"],
         allow_headers=["*"],
     )
@@ -113,7 +114,6 @@ def create_app() -> FastAPI:
     )
 
     return app
-
 
 
 app = create_app()
